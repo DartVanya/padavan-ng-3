@@ -932,7 +932,7 @@ function wg_conf_import() {
                                             <tr>
                                                 <th><#VPNC_WG_AllowedIPS#>:</th>
                                                 <td>
-                                                    <input type="text" name="vpnc_wg_peer_allowedips" class="input" maxlength="256" size="32" value="<% nvram_get_x("", "vpnc_wg_peer_allowedips"); %>" onKeyPress="return is_string(this,event);"/>
+                                                    <input type="text" name="vpnc_wg_peer_allowedips" class="input" maxlength="8192" size="32" value="<% nvram_get_x("", "vpnc_wg_peer_allowedips"); %>" onKeyPress="return is_string(this,event);"/>
                                                     &nbsp;<span style="color:#888;">[ 0.0.0.0/0 ]</span>
                                                 </td>
                                             </tr>
@@ -944,7 +944,7 @@ function wg_conf_import() {
                                             <tr>
                                                 <th width="50%"><#VPNC_WG_Addresses#>:</th>
                                                 <td>
-                                                    <input type="text" name="vpnc_wg_if_addr" class="input" maxlength="256" size="32" value="<% nvram_get_x("", "vpnc_wg_if_addr"); %>" onKeyPress="return is_string(this,event);"/>
+                                                    <input type="text" name="vpnc_wg_if_addr" class="input" maxlength="512" size="32" value="<% nvram_get_x("", "vpnc_wg_if_addr"); %>" onKeyPress="return is_string(this,event);"/>
                                                 </td>
                                             </tr>
                                             <tr>
@@ -978,7 +978,7 @@ function wg_conf_import() {
                                             <tr>
                                                 <th><#PPPConnection_x_WANDNSServer_itemname#></th>
                                                 <td>
-                                                    <input type="text" name="vpnc_wg_if_dns" class="input" maxlength="256" size="32" value="<% nvram_get_x("", "vpnc_wg_if_dns"); %>" onKeyPress="return is_string(this,event);"/>
+                                                    <input type="text" name="vpnc_wg_if_dns" class="input" maxlength="512" size="32" value="<% nvram_get_x("", "vpnc_wg_if_dns"); %>" onKeyPress="return is_string(this,event);"/>
                                                 </td>
                                             </tr>
                                         </table>
