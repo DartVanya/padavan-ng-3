@@ -1855,4 +1855,7 @@ CTL_copy=Copy
 VPNC_RNet_List=List of remote IP addresses/subnets behind the VPN server
 Connecting=Connecting
 ZapretAllowedClients=List of allowed client IP addresses
+ZapretExcludedClients=List of excluded client IP addresses
 ZapretWORestrictions=Without restrictions
+ZapretInvertFilter=Invert
+ZapretInvertFilterTip=Addresses from the list will be excluded from the zapret filter (blacklist)

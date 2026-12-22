@@ -1859,4 +1859,7 @@ CTL_copy=Копіювати
 VPNC_RNet_List=Список віддалених IP-адрес/підмереж за VPN-сервером
 Connecting=Підключення
 ZapretAllowedClients=Список дозволених IP-адрес клієнтів
+ZapretExcludedClients=Список заборонених IP-адрес клієнтів
 ZapretWORestrictions=Без обмежень
+ZapretInvertFilter=Інвертувати
+ZapretInvertFilterTip=Адреси зі списку будуть виключені з фільтра zapret (чорний список)

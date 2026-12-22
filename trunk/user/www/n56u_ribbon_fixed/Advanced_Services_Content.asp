@@ -441,17 +441,24 @@ function change_zapret_enabled(){
 		}
 	});
 
-	var zapret_clients_allowed = "<% nvram_get_x("", "zapret_clients_allowed"); %>";
-	zapret_clients_allowed.replace(/\s+/g, '');
-	var zapret_clients = "<% nvram_get_x("", "zapret_clients"); %>";
+	var zapret_clients_allowed = "<% nvram_get_x("", "zapret_clients_allowed"); %>".replace(/\s+/g, '');
+	var zapret_clients_exclude = "<% nvram_get_x("", "zapret_clients_exclude"); %>".replace(/\s+/g, '');
+	var zapret_clients = "<% nvram_get_x("", "zapret_clients"); %>".replace(/\s+/g, '');
+	var zapret_filter_type = "<% nvram_get_x("", "zapret_filter_type"); %>";
 
-	const map_zapret_clients_allowed = zapret_clients_allowed.split(',').map(word => word);
-	const map_zapret_clients = zapret_clients.split(',').map(word => word);
-	zapret_clients = map_zapret_clients.filter(word => !zapret_clients_allowed.includes(word)).join(',').replace(/\s+/g, '');
+	var filter_exclude = (zapret_filter_type !== "") ? (zapret_filter_type == "1") : (zapret_clients_exclude.length > 0);
+
+	$j('#zapret_clients_invert_cb').prop('checked', filter_exclude);
+
+	var active_clients = filter_exclude ? zapret_clients_exclude : zapret_clients_allowed;
+
+	const map_active_clients = active_clients.split(',').filter(Boolean);
+	const map_zapret_clients = zapret_clients.split(',').filter(Boolean);
+	const map_excluded_clients = map_zapret_clients.filter(word => !map_active_clients.includes(word));
 
 	const data_clients = [
-		...zapret_clients_allowed.split(',').filter(Boolean).map(text => ({text, checked: true})),
-		...zapret_clients.split(',').filter(Boolean).map(text => ({text, checked: false}))
+		...map_active_clients.map(text => ({text, checked: true})),
+		...map_excluded_clients.map(text => ({text, checked: false}))
 	];
 
 	$j('#zapret_clients_list').multiSelectDropdown({
@@ -465,10 +472,69 @@ function change_zapret_enabled(){
 		allowedItems: '^(?:(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)\.){3}(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)(?:\/([0-9]|[1-2][0-9]|3[0-2]))?$',
 		allowedAlert: '<#LANHostConfig_x_DDNS_alarm_9#>',
 		onChange: function(selected){
-			document.form.zapret_clients_allowed.value = selected.join(',');
+			var joined = selected.join(',');
+			if ($j('#zapret_clients_invert_cb').is(':checked')) {
+				document.form.zapret_clients_exclude.value = joined;
+				document.form.zapret_clients_allowed.value = "";
+			} else {
+				document.form.zapret_clients_allowed.value = joined;
+				document.form.zapret_clients_exclude.value = "";
+			}
 			document.form.zapret_clients.value = this.multiSelectDropdown('getAllItems').map(item => item.text).join(',');
 		}
 	});
+
+	toggle_zapret_filter_type(filter_exclude);
+}
+
+function toggle_zapret_filter_type(filter_exclude) {
+	document.form.zapret_filter_type.value = filter_exclude ? "1" : "0";
+	var label = document.getElementById("zapret_clients_label");
+	if (label) {
+		label.innerHTML = filter_exclude ? "<#ZapretExcludedClients#>:" : "<#ZapretAllowedClients#>:";
+	}
+
+	var $dropdown = $j('#zapret_clients_list');
+	if ($dropdown.data('multiSelectDropdown')) {
+		var allItems = $dropdown.multiSelectDropdown('getAllItems');
+		
+		var invertedItems = allItems.map(item => ({
+			text: item.text,
+			checked: !item.checked
+		}));
+
+		$dropdown.empty().removeData('multiSelectDropdown').multiSelectDropdown({
+			items: invertedItems,
+			placeholder: "<#ZapretWORestrictions#>",
+			width: '220px',
+			allowDelete: true,
+			allowAdd: true,
+			addSuggestionText: '<#CTL_add#>',
+			removeSpaces: true,
+			allowedItems: '^(?:(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)\.){3}(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)(?:\/([0-9]|[1-2][0-9]|3[0-2]))?$',
+			allowedAlert: '<#LANHostConfig_x_DDNS_alarm_9#>',
+			onChange: function(selected){
+				var joined = selected.join(',');
+				if ($j('#zapret_clients_invert_cb').is(':checked')) {
+					document.form.zapret_clients_exclude.value = joined;
+					document.form.zapret_clients_allowed.value = "";
+				} else {
+					document.form.zapret_clients_allowed.value = joined;
+					document.form.zapret_clients_exclude.value = "";
+				}
+				document.form.zapret_clients.value = this.multiSelectDropdown('getAllItems').map(item => item.text).join(',');
+			}
+		});
+
+		var newSelected = invertedItems.filter(item => item.checked).map(item => item.text).join(',');
+		if (filter_exclude) {
+			document.form.zapret_clients_exclude.value = newSelected;
+			document.form.zapret_clients_allowed.value = "";
+		} else {
+			document.form.zapret_clients_allowed.value = newSelected;
+			document.form.zapret_clients_exclude.value = "";
+		}
+	}
 }
 
 function change_tor_enabled(){
@@ -956,14 +1022,21 @@ function zapret_strategy_change(o, v) {
                                                             <input type="hidden" name="zapret_iface" value="<% nvram_get_x("", "zapret_iface"); %>">
                                                         </td>
                                                     </tr>
-                                                    <tr>
-                                                        <th><#ZapretAllowedClients#>:</th>
-                                                        <td>
-                                                            <span id="zapret_clients_list"></span>
-                                                            <input type="hidden" name="zapret_clients" value="<% nvram_get_x("", "zapret_clients"); %>">
-                                                            <input type="hidden" name="zapret_clients_allowed" value="<% nvram_get_x("", "zapret_clients_allowed"); %>">
-                                                        </td>
-                                                    </tr>
+													<tr>
+														<th id="zapret_clients_label"><#ZapretAllowedClients#>:</th>
+														<td>
+															<div style="display: inline-flex; align-items: center; gap: 10px;">
+																<span id="zapret_clients_list"></span>
+																<label class="checkbox inline" style="white-space: nowrap; margin: 0; padding: 0; display: inline-flex; align-items: center;" title="<#ZapretInvertFilterTip#>">
+																	<input type="checkbox" class="input" id="zapret_clients_invert_cb" style="margin: 0 5px 0 0;" onchange="toggle_zapret_filter_type(this.checked);" <% nvram_match_x("", "zapret_filter_type", "1", "checked"); %>><#ZapretInvertFilter#>
+																</label>
+															</div>
+															<input type="hidden" name="zapret_clients" value="<% nvram_get_x("", "zapret_clients"); %>">
+															<input type="hidden" name="zapret_clients_allowed" value="<% nvram_get_x("", "zapret_clients_allowed"); %>">
+															<input type="hidden" name="zapret_clients_exclude" value="<% nvram_get_x("", "zapret_clients_exclude"); %>">
+															<input type="hidden" name="zapret_filter_type" value="<% nvram_get_x("", "zapret_filter_type"); %>">
+														</td>
+													</tr>
                                                     <tr>
                                                         <th><#ZapretLog#>:</th>
                                                         <td>
@@ -975,22 +1048,27 @@ function zapret_strategy_change(o, v) {
                                                     </tr>
                                                     <tr>
                                                         <th width="50%" style="border-bottom: 0 none;"><a href="javascript:spoiler_toggle('zapret.strategy')"><#ZapretStrategy#>: <i style="scale: 75%;" class="icon-chevron-down"></i></a></th>
-                                                        <td style="border-bottom: 0 none;">
-                                                            <select name="zapret_strategy" class="input" onchange="zapret_strategy_change(this, 1);">
-                                                                <option value="" <% nvram_match_x("", "zapret_strategy", "","selected"); %>><#ZapretDefaultProfile#></option>
-                                                                <option value="0" <% nvram_match_x("", "zapret_strategy", "0","selected"); %>><#ZapretStrategyProfile#> #0</option>
-                                                                <option value="1" <% nvram_match_x("", "zapret_strategy", "1","selected"); %>><#ZapretStrategyProfile#> #1</option>
-                                                                <option value="2" <% nvram_match_x("", "zapret_strategy", "2","selected"); %>><#ZapretStrategyProfile#> #2</option>
-                                                                <option value="3" <% nvram_match_x("", "zapret_strategy", "3","selected"); %>><#ZapretStrategyProfile#> #3</option>
-                                                                <option value="4" <% nvram_match_x("", "zapret_strategy", "4","selected"); %>><#ZapretStrategyProfile#> #4</option>
-                                                                <option value="5" <% nvram_match_x("", "zapret_strategy", "5","selected"); %>><#ZapretStrategyProfile#> #5</option>
-                                                                <option value="6" <% nvram_match_x("", "zapret_strategy", "6","selected"); %>><#ZapretStrategyProfile#> #6</option>
-                                                                <option value="7" <% nvram_match_x("", "zapret_strategy", "7","selected"); %>><#ZapretStrategyProfile#> #7</option>
-                                                                <option value="8" <% nvram_match_x("", "zapret_strategy", "8","selected"); %>><#ZapretStrategyProfile#> #8</option>
-                                                                <option value="9" <% nvram_match_x("", "zapret_strategy", "9","selected"); %>><#ZapretStrategyProfile#> #9</option>
-                                                            </select>
-                                                            <a href="https://github.com/bol-van/zapret" target="_blank" rel="noreferrer noopener" class="label label-info"><#CTL_help#></a>
-                                                        </td>
+														<td style="border-bottom: 0 none;">
+															<div style="display: inline-flex; align-items: center; gap: 6px;">
+																<select name="zapret_strategy" class="input" style="margin-bottom: 0;" onchange="zapret_strategy_change(this, 1);">
+																	<option value="" <% nvram_match_x("", "zapret_strategy", "","selected"); %>><#ZapretDefaultProfile#></option>
+																	<option value="0" <% nvram_match_x("", "zapret_strategy", "0","selected"); %>><#ZapretStrategyProfile#> #0</option>
+																	<option value="1" <% nvram_match_x("", "zapret_strategy", "1","selected"); %>><#ZapretStrategyProfile#> #1</option>
+																	<option value="2" <% nvram_match_x("", "zapret_strategy", "2","selected"); %>><#ZapretStrategyProfile#> #2</option>
+																	<option value="3" <% nvram_match_x("", "zapret_strategy", "3","selected"); %>><#ZapretStrategyProfile#> #3</option>
+																	<option value="4" <% nvram_match_x("", "zapret_strategy", "4","selected"); %>><#ZapretStrategyProfile#> #4</option>
+																	<option value="5" <% nvram_match_x("", "zapret_strategy", "5","selected"); %>><#ZapretStrategyProfile#> #5</option>
+																	<option value="6" <% nvram_match_x("", "zapret_strategy", "6","selected"); %>><#ZapretStrategyProfile#> #6</option>
+																	<option value="7" <% nvram_match_x("", "zapret_strategy", "7","selected"); %>><#ZapretStrategyProfile#> #7</option>
+																	<option value="8" <% nvram_match_x("", "zapret_strategy", "8","selected"); %>><#ZapretStrategyProfile#> #8</option>
+																	<option value="9" <% nvram_match_x("", "zapret_strategy", "9","selected"); %>><#ZapretStrategyProfile#> #9</option>
+																</select>
+																<div style="display: inline-flex; flex-direction: column; gap: 3px;">
+																	<a href="https://github.com/bol-van/zapret" target="_blank" rel="noreferrer noopener" class="label label-info" style="text-align: center;"><#CTL_help#> v1</a>
+																	<a href="https://github.com/bol-van/zapret2/blob/master/docs/manual.md" target="_blank" rel="noreferrer noopener" class="label label-info" style="text-align: center;"><#CTL_help#> v2</a>
+																</div>
+															</div>
+														</td>
                                                         <tr>
                                                             <td id="zapret.strategy" colspan="2" style="padding-top: 0px; border-top: 0 none; display:none;">
                                                                 <div id="zapret_strategy_textarea">
