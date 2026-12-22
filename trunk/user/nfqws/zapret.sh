@@ -25,7 +25,8 @@ DEFAULT_UDP_PORTS="443"
 DEFAULT_ALL_PORTS="80,443,1024-65535"
 
 NFQUEUE_NUM=200
-USER="nobody"
+USER="$(nvram get zapret_user)"
+[ -z "$USER" ] && USER="nobody"
 
 HOSTLIST_DOMAINS="https://github.com/1andrevich/Re-filter-lists/releases/latest/download/domains_all.lst"
 
@@ -176,7 +177,7 @@ ipset_create_exclude6()
     ipset -q flush nozapret6
 
     local i
-    for i in ::1 fc00::/7 fe80::/10
+    for i in ::1/128 ::/128 fc00::/7 fe80::/10
     do
         ipset -q add nozapret6 $i
     done
@@ -304,19 +305,32 @@ mangle_chain_rules()
 
     local i port filter hash
     local jnfq="-j NFQUEUE --queue-num $NFQUEUE_NUM --queue-bypass"
-	
-	# default inverse mark filter
-	filter="-m mark ! --mark $FILTER_MARK/$FILTER_MARK"
+    if [ -z "$CLIENTS_FILTER_TYPE" ] || [ "$CLIENTS_FILTER_TYPE" = "0" ]; then
+        # allowed clients enable only for ipv4
+        if [ -n "$CLIENTS_ALLOWED" ] && [ -z "$1" ]; then
+            filter="-m mark --mark $FILTER_MARK/$FILTER_MARK"
 
-	# exclude clients	
-    if [ ! "$1" ]; then
-        for i in $CLIENTS_EXCLUDE_4; do
-            echo "-A zapret_mark -s $i -j MARK --or-mark $FILTER_MARK"
-        done
-	else
-        for i in $CLIENTS_EXCLUDE_6; do
-            echo "-A zapret_mark -s $i -j MARK --or-mark $FILTER_MARK"
-        done
+            echo "-A zapret_out -j MARK --or-mark $FILTER_MARK"
+            for i in $CLIENTS_ALLOWED; do
+                echo "-A zapret_mark -s $i -j MARK --or-mark $FILTER_MARK"
+            done
+        fi
+    elif [ "$CLIENTS_FILTER_TYPE" = "1" ]; then
+        if [ -n "$CLIENTS_EXCLUDE" ] || [ -n "$CLIENTS_EXCLUDE_6" ]; then
+            # default inverse mark filter
+            filter="-m mark ! --mark $FILTER_MARK/$FILTER_MARK"
+
+            # exclude clients	
+            if [ ! "$1" ]; then
+                for i in $CLIENTS_EXCLUDE; do
+                    echo "-A zapret_mark -s $i -j MARK --or-mark $FILTER_MARK"
+                done
+            else
+                for i in $CLIENTS_EXCLUDE_6; do
+                    echo "-A zapret_mark -s $i -j MARK --or-mark $FILTER_MARK"
+                done
+            fi
+        fi
     fi
 
     # create iptables rules for ipset mark: mark = ipset name hash
@@ -493,9 +507,6 @@ start_service()
             sed -i "s|--filter-mark=$i|--filter-mark=$hash/$hash|g" "$STARTUP_CONF"
         fi
     done
-	
-	# fix read lists in /opt
-	[ -d "/opt/home/admin" ] && chmod 711 /opt/home/admin
 
     res=$($NFQWS_BIN @"$STARTUP_CONF" 2>&1)
     local rc=$?
@@ -506,9 +517,12 @@ start_service()
     fi
 
     log "started $(basename $NFQWS_BIN), $(echo "$res" | grep 'github version')"
-    [ -n "$CLIENTS_ALLOWED" ] && log "allowed clients: "$CLIENTS_ALLOWED
-    [ -n "$CLIENTS_EXCLUDE_4" ] && log "excluded v4 clients: $(echo "$CLIENTS_EXCLUDE_4" | tr '\n' ' ')"
-    [ -n "$CLIENTS_EXCLUDE_6" ] && log "excluded v6 clients: $(echo "$CLIENTS_EXCLUDE_6" | tr '\n' ' ')"
+	if [ -z "$CLIENTS_FILTER_TYPE" ] || [ "$CLIENTS_FILTER_TYPE" = "0" ]; then
+		[ -n "$CLIENTS_ALLOWED" ] && log "allowed clients: "$CLIENTS_ALLOWED
+	elif [ "$CLIENTS_FILTER_TYPE" = "1" ]; then
+		[ -n "$CLIENTS_EXCLUDE" ] && log "excluded clients: $(echo "$CLIENTS_EXCLUDE" | tr '\n' ' ')"
+		[ -n "$CLIENTS_EXCLUDE_6" ] && log "excluded v6 clients: $(echo "$CLIENTS_EXCLUDE_6" | tr '\n' ' ')"
+	fi
     [ -n "$IPSET_FWMARK" ] && log "use ipsets: "$IPSET_FWMARK
     log "use strategy from $STRATEGY_FILE"
     log "$pattern"
@@ -674,8 +688,9 @@ if [ -z "$ISP_IF" ]; then
 fi
 
 LOG_LEVEL="$(nvram get zapret_log)"
+CLIENTS_FILTER_TYPE="$(nvram get zapret_filter_type)"
 CLIENTS_ALLOWED="$(nvram get zapret_clients_allowed | tr -s ',' '\n')"
-CLIENTS_EXCLUDE_4="$(nvram get zapret_clients_exclude_4 | tr -s ' ,' '\n')"
+CLIENTS_EXCLUDE="$(nvram get zapret_clients_exclude | tr -s ' ,' '\n')"
 CLIENTS_EXCLUDE_6="$(nvram get zapret_clients_exclude_6 | tr -s ' ,' '\n')"
 
 STRATEGY_FILE="${STRATEGY_FILE}$(nvram get zapret_strategy)"
