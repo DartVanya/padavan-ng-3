@@ -1,40 +1,41 @@
-SRC_VER = 71.4
-SRC_NAME = zapret-$(SRC_VER)
-SRC_URL = https://github.com/bol-van/zapret/archive/refs/tags/v$(SRC_VER).tar.gz
-SRC_URL_SH = https://github.com/nilabsent/zapretsh/archive/refs/heads/main.tar.gz
-SRC_NAME_SH = zapretsh-main
 
-CFLAGS += -DZAPRET_GH_VER=v$(SRC_VER) -DZAPRET_GH_HASH=release
-CFLAGS += $(if $(CONFIG_IPV6),-DUSE_IPV6,)
-
-all: download_test extract_test
-	$(MAKE) -j$(HOST_NCPU) -C $(SRC_NAME)
-
-download_test:
-	( if [ ! -f $(SRC_NAME).tar.gz ]; then \
-		wget -t5 -T20 --no-check-certificate -O $(SRC_NAME).tar.gz $(SRC_URL) || rm -f $(SRC_NAME).tar.gz; \
-	fi )
-	( if [ ! -f $(SRC_NAME_SH).tar.gz ]; then \
-		wget -t5 -T20 --no-check-certificate -O $(SRC_NAME_SH).tar.gz $(SRC_URL_SH) || rm -f $(SRC_NAME_SH).tar.gz; \
-	fi )
-
-extract_test:
-	( if [ ! -d $(SRC_NAME) ]; then \
-		tar zxf $(SRC_NAME).tar.gz; \
-		find "$(shell pwd)"/patches -type f -name '*.patch' -print0 \
-		  | sort -z \
-		  | xargs -r -t -0 -n 1 patch -d $(SRC_NAME) -p1 -i; \
-	fi )
-	( if [ ! -d $(SRC_NAME_SH) ]; then \
-		tar zxf $(SRC_NAME_SH).tar.gz; \
-	fi )
+all:
+ifeq ($(CONFIG_FIRMWARE_INCLUDE_NFQWS),y)
+	$(MAKE) -C zapret all
+endif
+ifeq ($(CONFIG_FIRMWARE_INCLUDE_NFQWS2),y)
+	$(MAKE) -C zapret2 all
+endif
 
 clean:
-	( if [ -f $(SRC_NAME)/Makefile ] ; then \
-		$(MAKE) -C $(SRC_NAME) clean ; \
-	fi )
+	( for i in zapret zapret2; do \
+		if [ -d $$i ]; then \
+			$(MAKE) -C $$i clean; \
+		fi; \
+	done )
 
 romfs:
-	$(ROMFSINST) -p +x $(SRC_NAME)/binaries/my/nfqws /usr/bin/nfqws
-	$(ROMFSINST) -p +x $(SRC_NAME_SH)/zapret/usr/bin/zapret.sh /usr/bin/zapret.sh
-	$(ROMFSINST) -d $(SRC_NAME_SH)/zapret/usr/share/zapret /usr/share/zapret
+	$(ROMFSINST) -p +x /usr/bin/zapret.sh
+	$(ROMFSINST) -d config/zapret /usr/share/zapret
+ifeq ($(CONFIG_FIRMWARE_INCLUDE_NFQWS),y)
+	$(ROMFSINST) -d config/strategy /usr/share/zapret
+	$(MAKE) -C zapret romfs
+endif
+ifeq ($(CONFIG_FIRMWARE_INCLUDE_NFQWS2),y)
+	$(ROMFSINST) -d config/strategy2 /usr/share/zapret
+	$(ROMFSINST) -d config/zapret2/lua/blobs.lua /usr/share/zapret/lua/blobs.lua
+	$(ROMFSINST) -d config/zapret2/lua/quic-upgrade.lua /usr/share/zapret/lua/quic-upgrade.lua
+	$(ROMFSINST) -d config/zapret2/lua/wssize-compensate.lua /usr/share/zapret/lua/wssize-compensate.lua
+	$(ROMFSINST) -d config/zapret2/lua/wssize-retry.lua /usr/share/zapret/lua/wssize-retry.lua
+	$(ROMFSINST) -d config/zapret2/lua/zapret-antidpi.lua /usr/share/zapret/lua/zapret-antidpi.lua
+	$(ROMFSINST) -d config/zapret2/lua/zapret-lib.lua /usr/share/zapret/lua/zapret-lib.lua
+ifneq ($(CONFIG_FIRMWARE_INCLUDE_NFQWS),y)
+	$(ROMFSINST) -d config/strategy2/strategy9 /usr/share/zapret/strategy
+	$(ROMFSINST) -d config/strategy2/strategy5 /usr/share/zapret/strategy0
+	$(ROMFSINST) -d config/strategy2/strategy6 /usr/share/zapret/strategy1
+	$(ROMFSINST) -d config/strategy2/strategy7 /usr/share/zapret/strategy2
+	$(ROMFSINST) -d config/strategy2/strategy8 /usr/share/zapret/strategy3
+	$(ROMFSINST) -d config/strategy2/strategy9 /usr/share/zapret/strategy4
+endif
+	$(MAKE) -C zapret2 romfs
+endif
