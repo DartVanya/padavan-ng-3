@@ -413,8 +413,7 @@ function change_zapret_enabled(){
 	if (!login_safe()) v = 0;
 	textarea_zapret_enabled(v);
 
-	var zapret_iface = "<% nvram_get_x("", "zapret_iface"); %>";
-	zapret_iface.replace(/\s+/g, '');
+	var zapret_iface = "<% nvram_get_x("", "zapret_iface"); %>".replace(/\s+/g, '');
 	var iface = net_iface_list();
 
 	const map_zapret_iface = zapret_iface.split(',').map(word => word);
@@ -441,27 +440,38 @@ function change_zapret_enabled(){
 		}
 	});
 
-	var zapret_clients_allowed = "<% nvram_get_x("", "zapret_clients_allowed"); %>".replace(/\s+/g, '');
-	var zapret_clients_exclude = "<% nvram_get_x("", "zapret_clients_exclude"); %>".replace(/\s+/g, '');
-	var zapret_clients = "<% nvram_get_x("", "zapret_clients"); %>".replace(/\s+/g, '');
-	var zapret_filter_type = "<% nvram_get_x("", "zapret_filter_type"); %>";
+	var zapret_filter_type = ("<% nvram_get_x("", "zapret_filter_type"); %>" == "1");
 
-	var filter_exclude = (zapret_filter_type !== "") ? (zapret_filter_type == "1") : (zapret_clients_exclude.length > 0);
+	$j('#zapret_clients_invert_cb').prop('checked', zapret_filter_type);
+	toggle_zapret_filter_type(zapret_filter_type);
+}
 
-	$j('#zapret_clients_invert_cb').prop('checked', filter_exclude);
+function render_zapret_clients_dropdown(zapret_filter_type) {
+	var is_exclude = (zapret_filter_type === true || zapret_filter_type === "1");
 
-	var active_clients = filter_exclude ? zapret_clients_exclude : zapret_clients_allowed;
+	var zapret_clients = document.form.zapret_clients.value.replace(/\s+/g, '');
+	var allowed_clients = document.form.zapret_clients_allowed.value.replace(/\s+/g, '');
+	var exclude_clients = document.form.zapret_clients_exclude.value.replace(/\s+/g, '');
+
+	var active_clients = is_exclude ? exclude_clients : allowed_clients;
 
 	const map_active_clients = active_clients.split(',').filter(Boolean);
-	const map_zapret_clients = zapret_clients.split(',').filter(Boolean);
-	const map_excluded_clients = map_zapret_clients.filter(word => !map_active_clients.includes(word));
+	const map_all_saved = Array.from(new Set([
+		...zapret_clients.split(',').filter(Boolean),
+		...allowed_clients.split(',').filter(Boolean),
+		...exclude_clients.split(',').filter(Boolean)
+	]));
 
-	const data_clients = [
-		...map_active_clients.map(text => ({text, checked: true})),
-		...map_excluded_clients.map(text => ({text, checked: false}))
-	];
+	const data_clients = map_all_saved.map(text => ({
+		text: text,
+		checked: map_active_clients.includes(text)
+	}));
 
-	$j('#zapret_clients_list').multiSelectDropdown({
+	var $oldDropdown = $j('#zapret_clients_list');
+	var $newDropdown = $j('<span id="zapret_clients_list"></span>');
+	$oldDropdown.replaceWith($newDropdown);
+
+	$newDropdown.multiSelectDropdown({
 		items: data_clients,
 		placeholder: "<#ZapretWORestrictions#>",
 		width: '220px',
@@ -475,66 +485,28 @@ function change_zapret_enabled(){
 			var joined = selected.join(',');
 			if ($j('#zapret_clients_invert_cb').is(':checked')) {
 				document.form.zapret_clients_exclude.value = joined;
-				document.form.zapret_clients_allowed.value = "";
 			} else {
 				document.form.zapret_clients_allowed.value = joined;
-				document.form.zapret_clients_exclude.value = "";
 			}
-			document.form.zapret_clients.value = this.multiSelectDropdown('getAllItems').map(item => item.text).join(',');
+
+			// Сохраняем в zapret_clients объединение всех текущих элементов списка + адресов из второго (неактивного) списка
+			var currentDropdownItems = this.multiSelectDropdown('getAllItems').map(item => item.text);
+			var otherList = $j('#zapret_clients_invert_cb').is(':checked')
+				? document.form.zapret_clients_allowed.value.split(',').filter(Boolean)
+				: document.form.zapret_clients_exclude.value.split(',').filter(Boolean);
+
+			document.form.zapret_clients.value = Array.from(new Set([...currentDropdownItems, ...otherList])).join(',');
 		}
 	});
-
-	toggle_zapret_filter_type(filter_exclude);
 }
 
-function toggle_zapret_filter_type(filter_exclude) {
-	document.form.zapret_filter_type.value = filter_exclude ? "1" : "0";
+function toggle_zapret_filter_type(zapret_filter_type) {
+	document.form.zapret_filter_type.value = zapret_filter_type ? "1" : "0";
 	var label = document.getElementById("zapret_clients_label");
 	if (label) {
-		label.innerHTML = filter_exclude ? "<#ZapretExcludedClients#>:" : "<#ZapretAllowedClients#>:";
+		label.innerHTML = zapret_filter_type ? "<#ZapretExcludedClients#>:" : "<#ZapretAllowedClients#>:";
 	}
-
-	var $dropdown = $j('#zapret_clients_list');
-	if ($dropdown.data('multiSelectDropdown')) {
-		var allItems = $dropdown.multiSelectDropdown('getAllItems');
-		
-		var invertedItems = allItems.map(item => ({
-			text: item.text,
-			checked: !item.checked
-		}));
-
-		$dropdown.empty().removeData('multiSelectDropdown').multiSelectDropdown({
-			items: invertedItems,
-			placeholder: "<#ZapretWORestrictions#>",
-			width: '220px',
-			allowDelete: true,
-			allowAdd: true,
-			addSuggestionText: '<#CTL_add#>',
-			removeSpaces: true,
-			allowedItems: '^(?:(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)\.){3}(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)(?:\/([0-9]|[1-2][0-9]|3[0-2]))?$',
-			allowedAlert: '<#LANHostConfig_x_DDNS_alarm_9#>',
-			onChange: function(selected){
-				var joined = selected.join(',');
-				if ($j('#zapret_clients_invert_cb').is(':checked')) {
-					document.form.zapret_clients_exclude.value = joined;
-					document.form.zapret_clients_allowed.value = "";
-				} else {
-					document.form.zapret_clients_allowed.value = joined;
-					document.form.zapret_clients_exclude.value = "";
-				}
-				document.form.zapret_clients.value = this.multiSelectDropdown('getAllItems').map(item => item.text).join(',');
-			}
-		});
-
-		var newSelected = invertedItems.filter(item => item.checked).map(item => item.text).join(',');
-		if (filter_exclude) {
-			document.form.zapret_clients_exclude.value = newSelected;
-			document.form.zapret_clients_allowed.value = "";
-		} else {
-			document.form.zapret_clients_allowed.value = newSelected;
-			document.form.zapret_clients_exclude.value = "";
-		}
-	}
+	render_zapret_clients_dropdown(zapret_filter_type);
 }
 
 function change_tor_enabled(){

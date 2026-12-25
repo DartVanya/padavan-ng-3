@@ -25,8 +25,8 @@ DEFAULT_UDP_PORTS="443"
 DEFAULT_ALL_PORTS="80,443,1024-65535"
 
 NFQUEUE_NUM=200
-USER="$(nvram get zapret_user)"
-[ -z "$USER" ] && USER="nobody"
+USER="nobody"
+USE_ROOT="$(nvram get zapret_runas_root)"
 
 HOSTLIST_DOMAINS="https://github.com/1andrevich/Re-filter-lists/releases/latest/download/domains_all.lst"
 
@@ -106,7 +106,11 @@ startup_args()
 {
     echo "--daemon"
     echo "--pidfile=$PID_FILE"
-    echo "--user=$USER"
+    if [ "$USE_ROOT" = "1" ]; then
+        echo "--uid=0:0"
+    else
+        echo "--user=$USER"
+    fi
     echo "--qnum=$NFQUEUE_NUM"
     [ "$LOG_LEVEL" = "1" ] && echo "--debug=syslog"
 	
