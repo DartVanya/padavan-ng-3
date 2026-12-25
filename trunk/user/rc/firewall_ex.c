@@ -1412,6 +1412,7 @@ ip6t_filter_rules(char *man_if, char *wan_if, char *lan_if,
 	int ret, wport, lport;
 	int ipv6_type, is_fw_enabled, is_url_enabled, is_logaccept, is_logdrop;
 	int i_http_proto, i_bfplimit_ref, i_mac_filter;
+	int i_vpns_enable, i_vpns_type, i_vpns_actl;
 	const char *ipt_file = "/tmp/ip6t_filter.rules";
 
 	ret = 0;
@@ -1424,6 +1425,10 @@ ip6t_filter_rules(char *man_if, char *wan_if, char *lan_if,
 
 	i_mac_filter = nvram_get_int("macfilter_enable_x");
 
+	i_vpns_enable = nvram_get_int("vpns_enable");
+	i_vpns_type = nvram_get_int("vpns_type");
+	i_vpns_actl = nvram_get_int("vpns_actl");
+
 	is_logaccept = (strcmp(logaccept, IPT_CHAIN_NAME_LOG_ACCEPT) == 0) ? 1 : 0;
 	is_logdrop = (strcmp(logdrop, IPT_CHAIN_NAME_LOG_DROP) == 0) ? 1 : 0;
 
@@ -1435,6 +1440,7 @@ ip6t_filter_rules(char *man_if, char *wan_if, char *lan_if,
 	fprintf(fp, ":%s %s [0:0]\n", "FORWARD", (is_fw_enabled) ? "DROP" :  "ACCEPT");
 	fprintf(fp, ":%s %s [0:0]\n", "OUTPUT", "ACCEPT");
 	fprintf(fp, ":%s - [0:0]\n", MINIUPNPD_CHAIN_IP6_FORWARD);
+	fprintf(fp, ":%s - [0:0]\n", IPT_CHAIN_NAME_VPN_LIST);
 	fprintf(fp, ":%s - [0:0]\n", IPT_CHAIN_NAME_BFP_LIMIT);
 	if (i_mac_filter > 0)
 		fprintf(fp, ":%s - [0:0]\n", IPT_CHAIN_NAME_MAC_LIST);
@@ -1546,12 +1552,20 @@ ip6t_filter_rules(char *man_if, char *wan_if, char *lan_if,
 			}
 		}
 #endif
-		if (nvram_match("vpns_enable", "1")) {
-			int i_vpns_type = nvram_get_int("vpns_type");
-#if defined (APP_WIREGUARD)
+		if (i_vpns_enable) {
+#if defined (APP_WIREGUARD) || defined (APP_AMNEZIAWG)
 			if (i_vpns_type == 3) {
 				int i_wg_port = nvram_safe_get_int("vpns_wg_port", 51820, 1, 65535);
 				fprintf(fp, "-A %s -p %s --dport %d -j %s\n", dtype, "udp", i_wg_port, logaccept);
+
+				/* Jump to vpnlist chain */
+				if (i_vpns_actl == 0 || i_vpns_actl == 2) {
+					/* accept all packets */
+					fprintf(fp, "-A %s -j %s\n", dtype, IPT_CHAIN_NAME_VPN_LIST);
+				} else {
+					/* accept DNS UDP packets only */
+					fprintf(fp, "-A %s -p %s --dport %d -j %s\n", dtype, "udp", 53, IPT_CHAIN_NAME_VPN_LIST);
+				}
 			} else
 #endif
 #if defined (APP_OPENVPN)
@@ -1647,9 +1661,33 @@ ip6t_filter_rules(char *man_if, char *wan_if, char *lan_if,
 		if (nvram_invmatch("upnp_enable_x", "0"))
 			fprintf(fp, "-A %s -j %s\n", dtype, MINIUPNPD_CHAIN_IP6_FORWARD);
 
+#if defined (APP_WIREGUARD) || defined (APP_AMNEZIAWG)
+		/* Accept VPN server client's outbound traffic */
+		if (i_vpns_enable && i_vpns_type == 3) {
+			/* Jump to vpnlist chain */
+			if (i_vpns_actl == 0 || i_vpns_actl == 1)
+				fprintf(fp, "-A %s -j %s\n", dtype, IPT_CHAIN_NAME_VPN_LIST);
+			else if (i_vpns_actl == 4) {
+				fprintf(fp, "-A %s -o %s -j %s\n", dtype, wan_if, IPT_CHAIN_NAME_VPN_LIST);
+				fprintf(fp, "-A %s -o %s -j %s\n", dtype, IFNAME_SERVER_WG, IPT_CHAIN_NAME_VPN_LIST);
+			} else
+				fprintf(fp, "-A %s -o %s -j %s\n", dtype, lan_if, IPT_CHAIN_NAME_VPN_LIST);
+		}
+#endif
+
 		/* Drop all (only for log) */
 		if (is_logdrop)
 			fprintf(fp, "-A %s -j %s\n", dtype, logdrop);
+	}
+
+	/* vpnlist chain */
+	if (i_vpns_enable) {
+#if defined (APP_WIREGUARD) || defined (APP_AMNEZIAWG)
+		dtype = IPT_CHAIN_NAME_VPN_LIST;
+		ftype = "ACCEPT";
+		if (i_vpns_type == 3)
+			fprintf(fp, "-A %s -i %s -j %s\n", dtype, IFNAME_SERVER_WG, ftype);
+#endif
 	}
 
 	// bfplimit chain
