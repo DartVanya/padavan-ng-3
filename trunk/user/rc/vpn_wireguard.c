@@ -22,19 +22,28 @@
 int
 start_wireguard_server(void)
 {
+#if defined(APP_AMNEZIAWG)
+    return doSystem("/usr/bin/wgs.sh %s awg", "start");
+#endif
     return doSystem("/usr/bin/wgs.sh %s", "start");
 }
 
 void
 stop_wireguard_server(void)
 {
-    doSystem("/usr/bin/wgs.sh %s", "stop");
+#if defined(APP_AMNEZIAWG)
+    return doSystem("/usr/bin/wgs.sh %s awg", "stop");
+#endif
+    return doSystem("/usr/bin/wgs.sh %s", "stop");
 }
 
 void
 restart_wireguard_server(void)
 {
-    doSystem("/usr/bin/wgs.sh %s", "restart");
+#if defined(APP_AMNEZIAWG)
+    return doSystem("/usr/bin/wgs.sh %s awg", "restart");
+#endif
+    return doSystem("/usr/bin/wgs.sh %s", "restart");
 }
 
 int

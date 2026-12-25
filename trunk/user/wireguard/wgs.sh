@@ -3,12 +3,17 @@
 ###
 
 WG="wg"
+WG_MODULE="wireguard"
 IF_NAME="wg1"
 IF_ADDR="$(nvram get vpns_vnet | sed 's/\.0$/.1/')"
 IF_MTU=$(nvram get vpns_wg_mtu)
 [ "$IF_MTU" ] || IF_MTU=1420
 PORT="$(nvram get vpns_wg_port)"
 
+[ "$2" == "awg" ] && WG="awg"
+[ "$2" == "awg" ] && WG_MODULE="amneziawg"
+
+LAN_ADDR=$(nvram get lan_ipaddr)
 if [ "$(nvram get vpns_wg_ext_addr)" ]; then
     WAN_ADDR="$(nvram get vpns_wg_ext_addr)"
 elif [ "$(nvram get ddns_enable_x)" = "1" ]; then
@@ -81,9 +86,11 @@ _net_to_prefix()
 
 wg_setconf()
 {
-    local pass rnet rmsk prefix i rlan max peers nvram_modified
+    local pass rnet rmsk prefix i rlan max peers nvram_modified v6_avail v6_addr
 
     is_started || return 0
+	
+	[ -n "$(nvram get ip6_wg_prefix)" ] && v6_avail=1
 
     max="$(nvram get vpns_num_x)"
     for i in $(seq 0 $((max-1))); do
@@ -103,10 +110,11 @@ wg_setconf()
             prefix=$(_net_to_prefix $rmsk)
             rlan=", $rnet/$prefix"
         fi
-
+		
+		[ "$v6_avail" = "1" ] && v6_addr=", $(nvram get ip6_wg_prefix)::$(nvram get vpns_addr_x$i)"
         peers=$(echo "[Peer]"
                 echo "PublicKey=$pass"
-                echo "AllowedIPs=$(nvram get vpns_vnet | sed 's/\.0$/./')$(nvram get vpns_addr_x$i)$rlan"
+                echo "AllowedIPs=$(nvram get vpns_vnet | sed 's/\.0$/./')$(nvram get vpns_addr_x$i)$rlan$v6_addr"
                 echo "$peers")
     done
 
@@ -131,7 +139,7 @@ EOF
 
 wg_prepare()
 {
-    modprobe -q wireguard >/dev/null 2>&1
+    modprobe -q $WG_MODULE >/dev/null 2>&1
 }
 
 wg_stop()
@@ -143,14 +151,18 @@ wg_stop()
 
 wg_start()
 {
-    [ "$(nvram get vpns_type)" == "3" -a "$(nvram get vpns_enable)" == "1" ] || die "disabled"
+    # [ "$(nvram get vpns_type)" == "3" -a "$(nvram get vpns_enable)" == "1" ] || die "disabled"
 
     is_started && die "already started"
     wg_prepare
+	
+	local v6_avail v6_addr
+	[ -n "$(nvram get ip6_wg_prefix)" ] && v6_avail=1
 
-    ip link add dev $IF_NAME type wireguard || error "cannot create $IF_NAME"
+    ip link add dev $IF_NAME type $WG_MODULE || error "cannot create $IF_NAME"
     ip link set dev $IF_NAME mtu $IF_MTU
     ip addr add ${IF_ADDR}/24 dev $IF_NAME
+    [ "$v6_avail" = "1" ] && ip addr add $(nvram get ip6_wg_prefix)::1/64 dev ${IF_NAME}
 
     local if_ip=$(ip addr show dev $IF_NAME | awk '/inet/{print $2}')
     [ "$if_ip" ] || error "$IF_NAME interface address not set"
@@ -158,7 +170,8 @@ wg_start()
     wg_setconf || die
 
     if ip link set $IF_NAME up; then
-        log "server started, interface: ${IF_NAME}, address: ${IF_ADDR}:${PORT}"
+		[ "$v6_avail" = "1" ] && v6_addr=", $(nvram get ip6_wg_prefix)::1/64"
+        log "server started, interface: ${IF_NAME}, address: ${IF_ADDR}/24$v6_addr,  Port: ${PORT}"
     else
         ip link del $IF_NAME >/dev/null 2>&1
         die "$IF_NAME startup failed"
@@ -173,7 +186,7 @@ wg_addclient()
 {
     # $1 - client name
 
-    local max nums free_num addr key config
+    local max nums free_num addr key config v6_avail v6_addr
 
     max="$(nvram get vpns_num_x)"
     nums=$(for i in $(seq 0 $((max-1))); do
@@ -189,8 +202,9 @@ wg_addclient()
     for i in $(seq 0 $((max-1))); do
         [ "$(nvram get vpns_user_x$i)" == "$name" ] && die "already exist"
     done
-
-    addr="$(echo $IF_ADDR | sed 's/\.1$//').$free_num"
+	
+	[ "$v6_avail" = "1" ] && v6_addr=", $(nvram get ip6_wg_prefix)::$free_num"
+    addr="$(echo $IF_ADDR | sed 's/\.1$//').$free_num$v6_addr"
     key=$($WG genkey)
 
     nvram set vpns_user_x$max=$name
@@ -208,7 +222,7 @@ wg_addclient()
 [Interface]
 PrivateKey = $key
 Address = $addr
-DNS = 1.1.1.1,8.8.8.8,9.9.9.9,77.88.8.8
+DNS = $IF_ADDR
 
 [Peer]
 PublicKey = $(echo $IF_PRIVATE | $WG pubkey)
@@ -228,10 +242,12 @@ EOF
 
 wg_listclients()
 {
-    local peers public_list users_list max
+    local peers public_list users_list max v6_avail v6_addr
 
     max="$(nvram get vpns_num_x)"
     [ "$max" == "0" ] && return
+	
+	[ -n "$(nvram get ip6_wg_prefix)" ] && v6_avail=1
 
     peers=$($WG show ${IF_NAME} dump 2>/dev/null | awk '
         function bf(bytes){
@@ -254,8 +270,9 @@ wg_listclients()
                 prefix=$(_net_to_prefix $rmsk)
                 rlan=",$rnet/$prefix"
             fi
-            printf "%-12s %s %s%s\n" $(nvram get vpns_user_x$i) $(nvram get vpns_public_x$i) \
-                $(nvram get vpns_vnet | sed 's/\.0$/./')$(nvram get vpns_addr_x$i) "$rlan"
+			[ "$v6_avail" = "1" ] && v6_addr=" $(nvram get ip6_wg_prefix)::$(nvram get vpns_addr_x$i)"
+            printf "%-12s %s %s, %s %s\n" $(nvram get vpns_user_x$i) $(nvram get vpns_public_x$i) \
+                $(nvram get vpns_vnet | sed 's/\.0$/./')$(nvram get vpns_addr_x$i)$v6_addr "$rlan"
         done
         return
     fi
@@ -291,25 +308,30 @@ wg_export()
 {
     [ "$1" ] || return
 
-    local i max
+    local i max v6_avail v6_addr v6_dns v6_route
 
+	[ -n "$(nvram get ip6_wg_prefix)" ] && v6_avail=1
+	[ "$v6_avail" = "1" ] && v6_dns=", $(nvram get ip6_wg_prefix)::1"
+	[ "$v6_avail" = "1" ] && v6_route=", ::/0"
+	
     rm -f "$EXPORT_CONF"
 
     max="$(nvram get vpns_num_x)"
     for i in $(seq 0 $((max-1))); do
         [ ! "$(nvram get vpns_user_x$i)" == "$1" ] && continue
 
+		[ "$v6_avail" = "1" ] && v6_addr=", $(nvram get ip6_wg_prefix)::$(nvram get vpns_addr_x$i)/64"
         tee "$EXPORT_CONF" <<EOF
 [Interface]
 PrivateKey = $(nvram get vpns_pass_x$i)
-Address = $(nvram get vpns_vnet | sed 's/\.0$/./')$(nvram get vpns_addr_x$i)/24
-DNS = 1.1.1.1,8.8.8.8,9.9.9.9,77.88.8.8
+Address = $(nvram get vpns_vnet | sed 's/\.0$/./')$(nvram get vpns_addr_x$i)/24$v6_addr
+DNS = $IF_ADDR$v6_dns
 
 [Peer]
 PublicKey = $(nvram get vpns_wg_public)
 Endpoint = ${WAN_ADDR}:${PORT}
 PersistentKeepalive = 11
-AllowedIPs = 0.0.0.0/0
+AllowedIPs = 0.0.0.0/0$v6_route
 EOF
     done
 
@@ -355,6 +377,7 @@ esac
 # IF_NAME
 # IF_ADDR
 # PORT
+# LAN_ADDR
 # WAN_ADDR
 
 [ -s "$POST_SCRIPT" -a -x "$POST_SCRIPT" ] && . "$POST_SCRIPT"
