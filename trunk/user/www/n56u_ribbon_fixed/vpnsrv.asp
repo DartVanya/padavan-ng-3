@@ -860,9 +860,14 @@ function createBodyTable(){
 		try{
 			$j.each(vpn_clients, function(i, client){
 				var date = new Date(client[3] * 1000);
+				var ipv4 = (client[0].split(",").find(function(ip) {
+					return ip.indexOf(":") === -1;
+				}) || client[0]).split("/")[0];
+				var remote_ip = client[1].replace(/:\d+$/, "").replace(/^\[|\]$/g, "");
+
 				t_body += '<tr class="client">\n';
-				t_body += '  <td>'+ client[0].split("/")[0] +'</td>\n';
-				t_body += '  <td>'+ client[1].split(":")[0] +'</td>\n';
+				t_body += '  <td>'+ ipv4 +'</td>\n';
+				t_body += '  <td>'+ remote_ip +'</td>\n';
 				if (is_wg) {
 					traffic = client[2].split(/\s+/);
 					t_body += '  <td>'+traffic[0]+'&nbsp;&nbsp;<i class="icon-arrow-down"/>' + bytesToIEC(traffic[1], 1) + '&nbsp;<i class="icon-arrow-up"/>' + bytesToIEC(traffic[2], 1) +'</td>\n';

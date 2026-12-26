@@ -2631,6 +2631,7 @@ leases_wireguard_server(void)
 
     FILE *fp, *fp_leases;
     char command[256], result[256];
+	const char *wg_bin = NULL;
 
     if ((fp_leases = fopen(VPN_SERVER_LEASE_FILE, "w")) == NULL) {
         return;
@@ -2642,9 +2643,9 @@ leases_wireguard_server(void)
     }
 
 #if defined(APP_AMNEZIAWG)
-	const char *wg_bin = "/usr/sbin/awg";
+	wg_bin = "/usr/sbin/awg";
 #else
-	const char *wg_bin = "/usr/sbin/wg";
+	wg_bin = "/usr/sbin/wg";
 #endif
     snprintf(command, sizeof(command), "%s show '%s' dump", wg_bin, IFNAME_SERVER_WG);
     if ((fp = popen(command, "r")) == NULL) {
@@ -2941,7 +2942,7 @@ static int ej_get_vpns_client(int eid, webs_t wp, int argc, char **argv)
 {
 	FILE *fp;
 	int first_client;
-	char ifname[16], addr_l[64], addr_r[64], peer_name[64];
+	char ifname[16], addr_l[256], addr_r[64], peer_name[64];
 
 #if defined (APP_WIREGUARD) || defined (APP_AMNEZIAWG)
 	leases_wireguard_server();
@@ -2953,7 +2954,7 @@ static int ej_get_vpns_client(int eid, webs_t wp, int argc, char **argv)
 	}
 
 	first_client = 1;
-	while (fscanf(fp, "%15s %63s %63s %63[^\n]\n", ifname, addr_l, addr_r, peer_name) == 4) {
+	while (fscanf(fp, "%15s %255s %63s %63[^\n]\n", ifname, addr_l, addr_r, peer_name) == 4) {
 		if (first_client)
 			first_client = 0;
 		else
