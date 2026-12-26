@@ -303,9 +303,12 @@ function http_proto_change(){
 	showhide_div('row_http_lport', v1);
 	showhide_div('row_https_lport', v2);
 
-	if (!login_safe())
+	if (!login_safe()) {
 		v2 = 0;
-
+        showhide_div('row_login_safe', 0);
+    }
+    else
+        showhide_div('row_login_safe', 1);
 	showhide_div('row_https_clist', v2);
 	showhide_div('tbl_https_certs', v2);
 	textarea_https_enabled(v2);
@@ -489,7 +492,6 @@ function render_zapret_clients_dropdown(zapret_filter_type) {
 				document.form.zapret_clients_allowed.value = joined;
 			}
 
-			// Сохраняем в zapret_clients объединение всех текущих элементов списка + адресов из второго (неактивного) списка
 			var currentDropdownItems = this.multiSelectDropdown('getAllItems').map(item => item.text);
 			var otherList = $j('#zapret_clients_invert_cb').is(':checked')
 				? document.form.zapret_clients_allowed.value.split(',').filter(Boolean)
@@ -651,6 +653,15 @@ function zapret_strategy_change(o, v) {
                                                     <option value="0" <% nvram_match_x("", "http_access", "0","selected"); %>><#checkbox_No#></option>
                                                     <option value="1" <% nvram_match_x("", "http_access", "1","selected"); %>>Wired clients only</option>
                                                     <option value="2" <% nvram_match_x("", "http_access", "2","selected"); %>>Wired and MainAP clients (*)</option>
+                                                </select>
+                                            </td>
+                                        </tr>
+                                        <tr id="row_login_safe" style="display:none">
+                                            <th width="50%"><a class="help_tooltip" href="javascript:void(0);" onmouseover="openTooltip(this, 11, 6);"><#Adm_System_http_login_safe#></a></th>
+                                            <td>
+                                                <select name="http_disable_login_safe" class="input">
+                                                    <option value="1" <% nvram_match_x("", "http_disable_login_safe", "1","selected"); %>><#CTL_Disabled#></option>
+                                                    <option value="0" <% nvram_match_x("", "http_disable_login_safe", "0","selected"); %>><#CTL_Enabled#> (*)</option>
                                                 </select>
                                             </td>
                                         </tr>

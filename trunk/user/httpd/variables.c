@@ -518,6 +518,7 @@
 			{"http_access", "", NULL, EVM_RESTART_HTTPD},
 			{"http_proto", "", NULL, EVM_RESTART_HTTPD},
 			{"http_lanport", "", NULL, EVM_RESTART_HTTPD},
+			{"http_disable_login_safe", "", NULL, EVM_RESTART_HTTPD},
 #if defined (SUPPORT_HTTPS)
 			{"https_lport", "", NULL, EVM_RESTART_HTTPD},
 			{"https_clist", "", NULL, EVM_RESTART_HTTPD},

@@ -454,8 +454,12 @@ http_login(const uaddr *ip_now)
 	else
 		login_mac[0] = 0;
 
-	if (!get_ap_mode())
-		login_safe = is_safe_ipaddr(ip_now);
+	if (!get_ap_mode()) {
+		if (nvram_get_int("http_disable_login_safe"))
+			login_safe = 1;
+		else
+			login_safe = is_safe_ipaddr(ip_now);
+	}
 	else
 		login_safe = 1;
 
