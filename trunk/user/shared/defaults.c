@@ -645,7 +645,11 @@ struct nvram_pair router_defaults[] = {
 	{ "zapret_iface", "" },
 	{ "zapret_log", "0" },
 	{ "zapret_clients", "192.168.1.0/24" },
+	{ "zapret_filter_type", "0" },
 	{ "zapret_clients_allowed", "" },
+	{ "zapret_clients_exclude", "" },
+	{ "zapret_runas_root", "0" },
+	{ "zapret_autoload_lua", "1" },
 #endif
 #if defined (APP_TOR)
 	{ "tor_enable", "0" },
