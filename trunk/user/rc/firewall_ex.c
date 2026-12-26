@@ -715,7 +715,7 @@ get_tcp_mss_ifname_vpns(int vpns_type)
 		return NULL;
 	else
 #endif
-#if defined (APP_WIREGUARD)
+#if defined (APP_WIREGUARD) || defined (APP_AMNEZIAWG)
 	if (vpns_type == 3)
 		return "wg+";
 	else
@@ -994,7 +994,7 @@ ipt_filter_rules(char *man_if, char *wan_if, char *lan_if, char *lan_ip,
 #endif
 		if (i_vpns_enable) {
 			int i_need_vpnlist = 1;
-#if defined (APP_WIREGUARD)
+#if defined (APP_WIREGUARD) || defined (APP_AMNEZIAWG)
 			if (i_vpns_type == 3) {
 				int i_wg_port = nvram_safe_get_int("vpns_wg_port", 51820, 1, 65535);
 				fprintf(fp, "-A %s -p %s --dport %d -j %s\n", dtype, "udp", i_wg_port, logaccept);
@@ -1218,7 +1218,7 @@ ipt_filter_rules(char *man_if, char *wan_if, char *lan_if, char *lan_ip,
 			fprintf(fp, "-A %s -i %s -j %s\n", dtype, IFNAME_SERVER_TUN, ftype);
 		else
 #endif
-#if defined (APP_WIREGUARD)
+#if defined (APP_WIREGUARD) || defined (APP_AMNEZIAWG)
 		if (i_vpns_type == 3)
 			fprintf(fp, "-A %s -i %s -j %s\n", dtype, IFNAME_SERVER_WG, ftype);
 		else
@@ -1935,7 +1935,7 @@ ipt_nat_rules(char *man_if, char *man_ip,
 			if (strcmp(vpn_net, lan_net) != 0) {
 				int i_vpns_vuse = nvram_get_int("vpns_vuse");
 				int i_vpns_actl = nvram_get_int("vpns_actl");
-#if defined (APP_WIREGUARD)
+#if defined (APP_WIREGUARD) || defined (APP_AMNEZIAWG)
 				if (i_vpns_type == 3) {
 					if (i_vpns_actl == 0 || i_vpns_actl == 1 || i_vpns_actl == 4) {
 						include_masquerade(fp, wan_if, wan_ip, vpn_net);
@@ -2070,7 +2070,7 @@ ipt_nat_rules(char *man_if, char *man_ip,
 #endif
 			/* skip DMZ for local VPN server */
 			if (i_vpns_enable) {
-#if defined (APP_WIREGUARD)
+#if defined (APP_WIREGUARD) || defined (APP_AMNEZIAWG)
 				if (i_vpns_type == 3) {
 					vpn_proto_mask |= 0x08;
 				} else

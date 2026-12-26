@@ -2620,7 +2620,7 @@ openssl_util_hook(int eid, webs_t wp, int argc, char **argv)
 	return 0;
 }
 
-#if defined(APP_WIREGUARD)
+#if defined (APP_WIREGUARD) || defined (APP_AMNEZIAWG)
 #define VPN_SERVER_LEASE_FILE "/tmp/vpns.leases"
 #define MAX_CLIENTS_NUM (50)
 void
@@ -2641,7 +2641,12 @@ leases_wireguard_server(void)
         clients_count = MAX_CLIENTS_NUM;
     }
 
-    snprintf(command, sizeof(command), "/usr/sbin/wg show '%s' dump", IFNAME_SERVER_WG);
+#if defined(APP_AMNEZIAWG)
+	const char *wg_bin = "/usr/sbin/awg";
+#else
+	const char *wg_bin = "/usr/sbin/wg";
+#endif
+    snprintf(command, sizeof(command), "%s show '%s' dump", wg_bin, IFNAME_SERVER_WG);
     if ((fp = popen(command, "r")) == NULL) {
         return;
     }
@@ -2938,7 +2943,7 @@ static int ej_get_vpns_client(int eid, webs_t wp, int argc, char **argv)
 	int first_client;
 	char ifname[16], addr_l[64], addr_r[64], peer_name[64];
 
-#if defined(APP_WIREGUARD)
+#if defined (APP_WIREGUARD) || defined (APP_AMNEZIAWG)
 	leases_wireguard_server();
 #endif
 

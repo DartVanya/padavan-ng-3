@@ -828,7 +828,7 @@ struct nvram_pair router_defaults[] = {
 	{ "vpnc_ov_ncp_clist", DEF_OVPNC_CIPH_LIST },
 	{ "vpnc_ov_compress", "0" },
 	{ "vpnc_ov_atls", "0" },
-#if defined (APP_WIREGUARD)
+#if defined (APP_WIREGUARD) || defined (APP_AMNEZIAWG)
 	{ "vpns_wg_port", "51820" },
 	{ "vpns_wg_private", "" },
 	{ "vpns_wg_public", "" },
